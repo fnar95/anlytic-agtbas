@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>تطبيق تحليل نتائج الطلاب</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        /* --- المتغيرات الرئيسية للتصميم --- */
+        :root {
+            --primary-dark: #2c3e50;
+            --primary-light: #34495e;
+            --secondary-color: #3498db;
+            --accent-color: #2ecc71;
+            --background-color: #f4f7f9;
+            --text-color: #34495e;
+            --card-bg-color: #ffffff;
+            --border-color: #e9ecef;
+        }
+
+        body {
+            font-family: 'Cairo', sans-serif;
+            background-color: var(--background-color);
+            color: var(--text-color);
+        }
+        
+        /* --- شريط التمرير --- */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #bdc3c7; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #95a5a6; }
+
+        /* --- الترويسة والتذييل --- */
+        .page-header {
+            background-image: linear-gradient(135deg, var(--primary-dark) 0%, var(--primary-light) 100%);
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+        }
+        .page-footer {
+            background-color: var(--primary-dark);
+        }
+
+        /* --- البطاقات --- */
+        .card {
+            background-color: var(--card-bg-color);
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+            transition: all 0.3s ease-in-out;
+        }
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 12px 20px -4px rgba(0, 0, 0, 0.08);
+        }
+
+        /* --- حقول الإدخال --- */
+        .form-input {
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+        .form-input:focus {
+            --tw-ring-color: rgba(52, 152, 219, 0.5);
+            box-shadow: 0 0 0 3px var(--tw-ring-color);
+            border-color: var(--secondary-color);
+        }
+
+        /* --- الأزرار --- */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            border-radius: 8px;
+            font-weight: 600;
+            padding: 0.7rem 1.25rem;
+            transition: all 0.2s;
+        }
+        .btn-primary {
+            background-color: var(--primary-dark);
+            color: white;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .btn-primary:hover {
+            background-color: var(--primary-light);
+            transform: translateY(-2px);
+        }
+        .btn-secondary {
+            background-color: var(--secondary-color);
+            color: white;
+        }
+        .btn-export {
+            background-color: var(--accent-color);
+            color: white;
+        }
+        
+        /* --- الطباعة --- */
+        @media print {
+            @page { size: landscape; margin: 0; }
+            body { background-color: white; margin: 0; }
+            .no-print { display: none !important; }
+            main { display: block; }
+            .printable-area { box-shadow: none !important; border: none !important; page-break-inside: avoid; }
+            .max-h-96 { max-height: none !important; overflow: visible !important; }
+            canvas { max-width: 100% !important; height: auto !important; }
+            #print-cover-page { page-break-after: always; }
+        }
+    </style>
+</head>
+<body>
+    <div id="print-cover-page" class="hidden print:flex flex-col items-center justify-center text-center h-screen">
+        <div>
+            <h1 class="text-6xl font-bold mb-12" style="color: var(--primary-dark);">تقرير تحليل نتائج الطلاب</h1>
+            <div class="space-y-6 text-3xl">
+                <p><strong>المدرسة:</strong> <span id="printCoverSchoolName" class="font-normal"></span></p>
+                <p><strong>المادة:</strong> <span id="printCoverSubjectName" class="font-normal"></span></p>
+                <p><strong>نوع الاختبار:</strong> <span id="printCoverTestType" class="font-normal"></span></p>
+                <p><strong>المعلم/ة:</strong> <span id="printCoverTeacherName" class="font-normal"></span></p>
+                <p><strong>عدد الطلاب:</strong> <span id="printCoverTotalStudents" class="font-normal"></span></p>
+                <p><strong>تاريخ الطباعة:</strong> <span id="printCoverDate" class="font-normal"></span></p>
+            </div>
+        </div>
+    </div>
+
+    <header class="page-header text-white text-center py-10 mb-10 no-print rounded-b-2xl">
+        <h1 class="text-4xl md:text-5xl font-bold">تطبيق تحليل نتائج الطلاب</h1>
+        <p class="mt-3 text-lg opacity-90">ارفع ملف الاكسل مباشرة او اضف اسماء الطلاب ودرجاتهم يديويا</p>
+    </header>
+
+    <div class="container mx-auto px-4 sm:px-6 lg:px-8">
+        <main class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <div class="lg:col-span-1 space-y-6 no-print">
+                <div class="card p-6">
+                    <h2 class="text-xl font-semibold mb-4 border-b pb-3 text-gray-700">الإعدادات وبيانات التقرير</h2>
+                    <div class="space-y-4">
+                        <div>
+                            <label for="maxScoreInput" class="block text-sm font-medium text-gray-700 mb-1">الدرجة القصوى</label>
+                            <input type="number" id="maxScoreInput" value="100" min="1" class="form-input mt-1 block w-full px-3 py-2">
+                        </div>
+                        <div>
+                            <label for="schoolName" class="block text-sm font-medium text-gray-700 mb-1">اسم المدرسة (للطباعة)</label>
+                            <input type="text" id="schoolName" placeholder="مثال: مدرسة المعرفة" class="form-input mt-1 block w-full px-3 py-2">
+                        </div>
+                        <div>
+                            <label for="teacherName" class="block text-sm font-medium text-gray-700 mb-1">اسم المعلم/ة (للطباعة)</label>
+                            <input type="text" id="teacherName" placeholder="مثال: الأستاذ/ة خالد" class="form-input mt-1 block w-full px-3 py-2">
+                        </div>
+                        <div>
+                            <label for="subjectName" class="block text-sm font-medium text-gray-700 mb-1">المادة / (للطباعة)</label>
+                            <input type="text" id="subjectName" placeholder="مثال: الرياضيات" class="form-input mt-1 block w-full px-3 py-2">
+                        </div>
+                        <div>
+                            <label for="testType" class="block text-sm font-medium text-gray-700 mb-1">نوع الاختبار / (للطباعة)</label>
+                            <input type="text" id="testType" placeholder="مثال: اختبار الفترة الأولى" class="form-input mt-1 block w-full px-3 py-2">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card p-6">
+                    <h2 class="text-xl font-semibold mb-4 border-b pb-3 text-gray-700">1. استيراد من ملف Excel</h2>
+                    <p id="excelInstructions" class="text-sm text-gray-500 mb-4">يجب أن يحتوي الملف على عمودين: الأول للاسم والثاني للدرجة.</p>
+                    <input type="file" id="excelFile" accept=".xlsx, .xls" class="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer"/>
+                </div>
+                
+                <div class="card p-6">
+                    <h2 class="text-xl font-semibold mb-4 border-b pb-3 text-gray-700">2. إضافة طالب يدويًا</h2>
+                    <form id="addStudentForm" class="space-y-4">
+                        <div>
+                            <label for="studentName" class="block text-sm font-medium text-gray-700 mb-1">اسم الطالب</label>
+                            <input type="text" id="studentName" placeholder="مثال: عبدالله محمد" required class="form-input mt-1 block w-full px-3 py-2">
+                        </div>
+                        <div>
+                            <label for="studentScore" id="studentScoreLabel" class="block text-sm font-medium text-gray-700 mb-1">الدرجة (من 100)</label>
+                            <input type="number" id="studentScore" min="0" max="100" placeholder="أدخل الدرجة" required class="form-input mt-1 block w-full px-3 py-2">
+                        </div>
+                        <button type="submit" class="w-full btn btn-primary">إضافة +</button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="lg:col-span-2 card p-6 printable-area">
+                <div class="flex flex-wrap justify-between items-center mb-6 gap-4">
+                    <h2 class="text-2xl font-bold" style="color: var(--primary-dark);">لوحة التحليل</h2>
+                    <div class="flex gap-3 no-print">
+                        <button id="printBtn" disabled class="btn btn-secondary disabled:opacity-50 disabled:cursor-not-allowed">
+                             <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5 4v3H4a2 2 0 00-2 2v6a2 2 0 002 2h1v-4a1 1 0 011-1h10a1 1 0 011 1v4h1a2 2 0 002-2V9a2 2 0 00-2-2h-1V4a2 2 0 00-2-2H7a2 2 0 00-2 2zm8 0H7v3h6V4zm0 8H7v4h6v-4z" clip-rule="evenodd" /></svg>
+                             <span>طباعة</span>
+                        </button>
+                        <button id="exportExcelBtn" disabled class="btn btn-export disabled:opacity-50 disabled:cursor-not-allowed">
+                              <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path d="M2 5a2 2 0 012-2h12a2 2 0 012 2v10a2 2 0 01-2 2H4a2 2 0 01-2-2V5zm3.293 2.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" /></svg>
+                             <span>تصدير Excel</span>
+                        </button>
+                    </div>
+                </div>
+                <div id="analysisContent">
+                    <div class="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6 text-center">
+                        <div class="bg-gray-50 p-4 rounded-lg border-t-4 border-blue-400"><h4 class="text-sm font-semibold text-blue-800">عدد الطلاب</h4><p id="totalStudents" class="text-2xl font-bold text-blue-900">0</p></div>
+                        <div class="bg-gray-50 p-4 rounded-lg border-t-4 border-green-400"><h4 class="text-sm font-semibold text-green-800">متوسط الدرجات</h4><p id="averageScore" class="text-2xl font-bold text-green-900">0</p></div>
+                        <div class="bg-gray-50 p-4 rounded-lg border-t-4 border-purple-400"><h4 class="text-sm font-semibold text-purple-800">الانحراف المعياري</h4><p id="stdDev" class="text-2xl font-bold text-purple-900">0</p></div>
+                        <div class="bg-gray-50 p-4 rounded-lg border-t-4 border-yellow-400"><h4 class="text-sm font-semibold text-yellow-800">أعلى درجة</h4><p id="highScore" class="text-2xl font-bold text-yellow-900">0</p></div>
+                        <div class="bg-gray-50 p-4 rounded-lg border-t-4 border-red-400"><h4 class="text-sm font-semibold text-red-800">أدنى درجة</h4><p id="lowScore" class="text-2xl font-bold text-red-900">0</p></div>
+                    </div>
+                    <div class="mb-6">
+                        <h3 class="text-lg font-semibold text-gray-600 mb-4 text-center border-b pb-2">توزيع المستويات</h3>
+                        <div class="grid grid-cols-2 md:grid-cols-5 gap-4 text-center">
+                            <div class="bg-blue-50 p-4 rounded-lg"><h4 class="text-sm font-semibold text-blue-800">ممتاز</h4><p id="levelExcellent" class="text-2xl font-bold text-blue-900">0</p></div>
+                            <div class="bg-green-50 p-4 rounded-lg"><h4 class="text-sm font-semibold text-green-800">جيد جداً</h4><p id="levelVeryGood" class="text-2xl font-bold text-green-900">0</p></div>
+                            <div class="bg-yellow-50 p-4 rounded-lg"><h4 class="text-sm font-semibold text-yellow-800">جيد</h4><p id="levelGood" class="text-2xl font-bold text-yellow-900">0</p></div>
+                            <div class="bg-orange-50 p-4 rounded-lg"><h4 class="text-sm font-semibold text-orange-800">مقبول</h4><p id="levelPass" class="text-2xl font-bold text-orange-900">0</p></div>
+                            <div class="bg-red-50 p-4 rounded-lg"><h4 class="text-sm font-semibold text-red-800">ضعيف</h4><p id="levelFail" class="text-2xl font-bold text-red-900">0</p></div>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-5 gap-6">
+                        <div class="md:col-span-3 h-64 md:h-80"><canvas id="levelsChart"></canvas></div>
+                        <div class="md:col-span-2 h-64 md:h-80 flex items-center justify-center"><canvas id="passFailChart"></canvas></div>
+                    </div>
+                </div>
+                <div id="noDataMessage" class="h-full flex flex-col items-center justify-center text-center text-gray-400">
+                    <svg class="w-20 h-20 mb-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" /></svg>
+                    <p class="text-xl font-semibold text-gray-600">لا توجد بيانات لعرضها</p>
+                    <p class="text-sm text-gray-500 mt-1">ابدأ بإضافة بيانات الطلاب لتحليلها.</p>
+                </div>
+            </div>
+        </main>
+        
+        <div class="my-8 card p-6 printable-area">
+            <h2 class="text-2xl font-bold mb-4" style="color: var(--primary-dark);">بيانات الطلاب</h2>
+            <div class="max-h-96 overflow-y-auto">
+                <table class="min-w-full divide-y" style="border-color: var(--border-color);">
+                    <thead class="bg-gray-100 sticky top-0">
+                        <tr>
+                            <th scope="col" class="px-6 py-3 text-right text-xs font-bold text-gray-600 uppercase tracking-wider">اسم الطالب</th>
+                            <th scope="col" class="px-6 py-3 text-right text-xs font-bold text-gray-600 uppercase tracking-wider">الدرجة</th>
+                            <th scope="col" class="px-6 py-3 text-right text-xs font-bold text-gray-600 uppercase tracking-wider">المستوى</th>
+                            <th scope="col" class="px-6 py-3 text-right text-xs font-bold text-gray-600 uppercase tracking-wider no-print">الإجراء</th>
+                        </tr>
+                    </thead>
+                    <tbody id="studentsTableBody" class="bg-white divide-y" style="border-color: var(--border-color);">
+                    </tbody>
+                </table>
+            </div>
+             <div id="noDataTableMessage" class="py-10 text-center text-gray-400">لم تتم إضافة أي بيانات بعد.</div>
+        </div>
+    </div>
+
+    <footer class="page-footer text-center p-6 mt-10 text-gray-300 no-print">
+        <p>تم التطوير بواسطة الاستاذ فاضل المبارك</p>
+        <p>
+            <a href="https://x.com/Fnar9595" target="_blank" rel="noopener noreferrer" class="font-semibold text-white hover:underline">
+                تابعني على تويتر
+            </a>
+        </p>
+    </footer>
+
+    <script>
+        // لا توجد أي تغييرات على الشفرة البرمجية (JavaScript)
+        // جميع الوظائف تعمل كما هي
+        let students = []; let maxScore = 100; let levelsChartInstance; let passFailChartInstance;
+        const maxScoreInput = document.getElementById('maxScoreInput'), schoolNameInput = document.getElementById('schoolName'), teacherNameInput = document.getElementById('teacherName'), subjectNameInput = document.getElementById('subjectName'), testTypeInput = document.getElementById('testType'), excelFileInput = document.getElementById('excelFile'), addStudentForm = document.getElementById('addStudentForm'), studentNameInput = document.getElementById('studentName'), studentScoreInput = document.getElementById('studentScore'), tableBody = document.getElementById('studentsTableBody'), noDataTableMessage = document.getElementById('noDataTableMessage'), studentScoreLabel = document.getElementById('studentScoreLabel'), excelInstructions = document.getElementById('excelInstructions'), printBtn = document.getElementById('printBtn'), exportExcelBtn = document.getElementById('exportExcelBtn'), analysisContent = document.getElementById('analysisContent'), noDataMessage = document.getElementById('noDataMessage'), totalStudentsEl = document.getElementById('totalStudents'), averageScoreEl = document.getElementById('averageScore'), highScoreEl = document.getElementById('highScore'), lowScoreEl = document.getElementById('lowScore'), stdDevEl = document.getElementById('stdDev'), levelExcellentEl = document.getElementById('levelExcellent'), levelVeryGoodEl = document.getElementById('levelVeryGood'), levelGoodEl = document.getElementById('levelGood'), levelPassEl = document.getElementById('levelPass'), levelFailEl = document.getElementById('levelFail'), printCoverSchoolName = document.getElementById('printCoverSchoolName'), printCoverTeacherName = document.getElementById('printCoverTeacherName'), printCoverSubjectName = document.getElementById('printCoverSubjectName'), printCoverTestType = document.getElementById('printCoverTestType'), printCoverTotalStudents = document.getElementById('printCoverTotalStudents'), printCoverDate = document.getElementById('printCoverDate');
+        maxScoreInput.addEventListener('change', handleMaxScoreChange); excelFileInput.addEventListener('change', handleFileUpload); addStudentForm.addEventListener('submit', handleManualAdd); exportExcelBtn.addEventListener('click', exportToExcel); printBtn.addEventListener('click', printReport);
+        function handleMaxScoreChange(event) { const newMaxScore = parseInt(event.target.value, 10); if (!isNaN(newMaxScore) && newMaxScore > 0) { maxScore = newMaxScore; studentScoreInput.max = maxScore; studentScoreLabel.textContent = `الدرجة (من ${maxScore})`; excelInstructions.textContent = `يجب أن يحتوي الملف على عمودين فقط: الأول لاسم الطالب والثاني للدرجة (من ${maxScore}).`; if (students.length > 0) { updateUI(); } } else { event.target.value = maxScore; } }
+        function handleFileUpload(event) { const file = event.target.files[0]; if (!file) return; const reader = new FileReader(); reader.onload = function(e) { const data = new Uint8Array(e.target.result); const workbook = XLSX.read(data, { type: 'array' }); const firstSheetName = workbook.SheetNames[0]; const worksheet = workbook.Sheets[firstSheetName]; const json_data = XLSX.utils.sheet_to_json(worksheet, { header: 1 }); students = []; const startRow = (typeof json_data[0][0] === 'string' && typeof json_data[0][1] === 'string') ? 1 : 0; for(let i = startRow; i < json_data.length; i++) { const row = json_data[i]; const name = row[0]; const score = parseFloat(row[1]); if (name && !isNaN(score) && score >= 0 && score <= maxScore) { students.push({ name: String(name), score: score }); } } updateUI(); }; reader.readAsArrayBuffer(file); event.target.value = ''; }
+        function handleManualAdd(event) { event.preventDefault(); const name = studentNameInput.value.trim(); const score = parseFloat(studentScoreInput.value); if (name && !isNaN(score) && score >= 0 && score <= maxScore) { students.push({ name, score }); updateUI(); addStudentForm.reset(); studentNameInput.focus(); } else { alert(`الرجاء إدخال اسم صحيح ودرجة بين 0 و ${maxScore}.`); } }
+        function deleteStudent(index) { students.splice(index, 1); updateUI(); }
+        function updateUI() { const hasStudents = students.length > 0; printBtn.disabled = !hasStudents; exportExcelBtn.disabled = !hasStudents; if (!hasStudents) { analysisContent.classList.add('hidden'); noDataMessage.classList.remove('hidden'); tableBody.innerHTML = ''; noDataTableMessage.classList.remove('hidden'); } else { analysisContent.classList.remove('hidden'); noDataMessage.classList.add('hidden'); noDataTableMessage.classList.add('hidden'); renderTable(); calculateAndDisplayStats(); renderCharts(); } }
+        function renderTable() { tableBody.innerHTML = ''; students.forEach((student, index) => { const level = getStudentLevel(student.score); const row = document.createElement('tr'); row.className = 'hover:bg-gray-50'; row.innerHTML = `<td class="px-6 py-4 whitespace-nowrap"><div class="text-sm font-medium text-gray-900">${student.name}</div></td><td class="px-6 py-4 whitespace-nowrap"><div class="text-sm text-gray-800">${student.score} / ${maxScore}</div></td><td class="px-6 py-4 whitespace-nowrap"><span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${level.colorClass}">${level.name}</span></td><td class="px-6 py-4 whitespace-nowrap text-sm font-medium no-print"><button onclick="deleteStudent(${index})" class="text-red-600 hover:text-red-900">حذف</button></td>`; tableBody.appendChild(row); }); }
+        function calculateAndDisplayStats() { const scores = students.map(s => s.score); totalStudentsEl.textContent = students.length; const sum = scores.reduce((acc, score) => acc + score, 0); const mean = sum / students.length || 0; averageScoreEl.textContent = mean.toFixed(2); highScoreEl.textContent = Math.max(...scores); lowScoreEl.textContent = Math.min(...scores); const n = scores.length; const stdDev = n > 0 ? Math.sqrt(scores.map(x => Math.pow(x - mean, 2)).reduce((a, b) => a + b) / n) : 0; stdDevEl.textContent = stdDev.toFixed(2); const levels = { 'ممتاز': 0, 'جيد جداً': 0, 'جيد': 0, 'مقبول': 0, 'ضعيف': 0 }; students.forEach(s => { levels[getStudentLevel(s.score, true)]++; }); levelExcellentEl.textContent = levels['ممتاز']; levelVeryGoodEl.textContent = levels['جيد جداً']; levelGoodEl.textContent = levels['جيد']; levelPassEl.textContent = levels['مقبول']; levelFailEl.textContent = levels['ضعيف']; }
+        function renderCharts() { const passMark = maxScore * 0.5; const levels = { 'ممتاز': 0, 'جيد جداً': 0, 'جيد': 0, 'مقبول': 0, 'ضعيف': 0 }; students.forEach(s => { levels[getStudentLevel(s.score, true)]++; }); const passCount = students.filter(s => s.score >= passMark).length; const failCount = students.length - passCount; if (levelsChartInstance) levelsChartInstance.destroy(); if (passFailChartInstance) passFailChartInstance.destroy(); const levelsCtx = document.getElementById('levelsChart').getContext('2d'); levelsChartInstance = new Chart(levelsCtx, { type: 'bar', data: { labels: Object.keys(levels), datasets: [{ label: 'عدد الطلاب', data: Object.values(levels), backgroundColor: ['#3498db', '#2ecc71', '#f1c40f', '#e67e22', '#e74c3c'], borderWidth: 1, borderRadius: 4, }] }, options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { title: { display: true, text: 'توزيع مستويات الطلاب', font: { size: 16, family: 'Cairo' } }, legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } }, x: { ticks: { font: { family: 'Cairo' } } } } } }); const passFailCtx = document.getElementById('passFailChart').getContext('2d'); passFailChartInstance = new Chart(passFailCtx, { type: 'doughnut', data: { labels: ['ناجح', 'راسب'], datasets: [{ data: [passCount, failCount], backgroundColor: ['#27ae60', '#c0392b'], hoverOffset: 4, borderColor: '#fff' }] }, options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { title: { display: true, text: 'نسبة النجاح والرسوب', font: { size: 16, family: 'Cairo' } }, legend: { position: 'top', labels: { font: { family: 'Cairo' } } } } } }); }
+        function getStudentLevel(score, returnNameOnly = false) { let level; const percentage = (score / maxScore) * 100; if (percentage >= 90) { level = { name: 'ممتاز', colorClass: 'bg-blue-100 text-blue-800' }; } else if (percentage >= 80) { level = { name: 'جيد جداً', colorClass: 'bg-green-100 text-green-800' }; } else if (percentage >= 70) { level = { name: 'جيد', colorClass: 'bg-yellow-100 text-yellow-800' }; } else if (percentage >= 50) { level = { name: 'مقبول', colorClass: 'bg-orange-100 text-orange-800' }; } else { level = { name: 'ضعيف', colorClass: 'bg-red-100 text-red-800' }; } return returnNameOnly ? level.name : level; }
+        function printReport() { printCoverSchoolName.textContent = schoolNameInput.value || 'غير محدد'; printCoverTeacherName.textContent = teacherNameInput.value || 'غير محدد'; printCoverSubjectName.textContent = subjectNameInput.value || 'غير محدد'; printCoverTestType.textContent = testTypeInput.value || 'غير محدد'; printCoverTotalStudents.textContent = students.length; printCoverDate.textContent = new Date().toLocaleDateString('ar-SA', { year: 'numeric', month: 'long', day: 'numeric' }); Chart.defaults.animation = false; renderCharts(); setTimeout(() => { window.print(); Chart.defaults.animation = true; renderCharts(); }, 250); }
+        function exportToExcel() { const summaryData = [ ["ملخص التحليل", ""], ["الدرجة القصوى", maxScore], ["عدد الطلاب", students.length], ["متوسط الدرجات", parseFloat(averageScoreEl.textContent)], ["الانحراف المعياري", parseFloat(stdDevEl.textContent)], ["أعلى درجة", parseFloat(highScoreEl.textContent)], ["أدنى درجة", parseFloat(lowScoreEl.textContent)], [], ["توزيع المستويات", "العدد"], ]; const levels = { 'ممتاز': 0, 'جيد جداً': 0, 'جيد': 0, 'مقبول': 0, 'ضعيف': 0 }; students.forEach(s => { levels[getStudentLevel(s.score, true)]++; }); for (const [level, count] of Object.entries(levels)) { summaryData.push([level, count]); } const summaryWs = XLSX.utils.aoa_to_sheet(summaryData); summaryWs['!cols'] = [ { wch: 20 }, { wch: 10 }]; const studentsData = students.map(s => ({ "اسم الطالب": s.name, "الدرجة": s.score, "الدرجة القصوى": maxScore, "النسبة المئوية": ((s.score / maxScore) * 100).toFixed(2) + '%', "المستوى": getStudentLevel(s.score, true) })); const studentsWs = XLSX.utils.json_to_sheet(studentsData); studentsWs['!cols'] = [ { wch: 30 }, { wch: 10 }, { wch: 15 }, { wch: 15 }, { wch: 15 } ]; const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, summaryWs, "ملخص التحليل"); XLSX.utils.book_append_sheet(wb, studentsWs, "بيانات الطلاب"); XLSX.writeFile(wb, "تحليل_النتائج.xlsx"); }
+        document.addEventListener('DOMContentLoaded', () => { updateUI(); });
+    </script>
+</body>
+</html>
